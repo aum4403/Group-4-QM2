@@ -1,0 +1,45 @@
+# Instructor & project-record files (must stay out of Git)
+*.vrp
+NOTE.md
+AGENT_RULES.md
+PROBLEM_STATEMENT.md
+MANDATORY_PROJECT_REQUIREMENTS.md
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Temporary files, logs, results, and screenshots
+*.tmp
+*.temp
+*.bak
+*.swp
+*.log
+logs/
+test_logs/
+results/
+outputs/
+screenshots/
+
+# Environment variables, credentials, and Streamlit secrets
+.env
+.env.*
+.streamlit/secrets.toml
+*.pem
+*.key
+*credentials*
+*secret*
