@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from cvrp.algorithms.clarke_wright import clarke_wright_parallel
-from cvrp.algorithms.two_opt import two_opt_route
+from cvrp.algorithms.local_search import improve_routes
 from cvrp.distance import compute_distance_matrix
 from cvrp.models import CVRPInstance, CVRPSolution
 
@@ -48,6 +48,7 @@ def solve(
     instance: CVRPInstance,
     time_limit: float = 30.0,
     seed: int = 42,
+    k_neighbors: int = 20,
 ) -> CVRPSolution:
     """Solve a single-depot CVRP instance within time_limit seconds.
 
@@ -63,14 +64,15 @@ def solve(
     is_default_benchmark = float(time_limit) == 30.0 and int(seed) == 42
     settings: dict[str, Any] = {
         "mode": "default_benchmark" if is_default_benchmark else "custom",
-        "method": "clarke_wright_parallel_2opt",
+        "method": "clarke_wright_parallel_2opt_relocate_swap",
+        "k_neighbors": int(k_neighbors),
         "capacity": instance.capacity,
         "fleet": "unrestricted_homogeneous",
         "objective": "total_integer_distance",
         "optional_constraints": None,
         "time_limit": float(time_limit),
         "seed": int(seed),
-        "randomness_handling": "deterministic (Clarke-Wright savings + 2-opt)",
+        "randomness_handling": "deterministic (Clarke-Wright + 2-opt/relocate/swap)",
     }
 
     # Distance-matrix construction is inside the timed optimization budget.
@@ -95,25 +97,29 @@ def solve(
     best_idx_routes = [list(r) for r in idx_routes]
     best_found_time = tracker.elapsed()
 
-    # Phase 2: Intra-route 2-opt improvement.
+    def _on_improvement(candidate_routes: list[list[int]], candidate_dist: int) -> None:
+        nonlocal best_dist, best_idx_routes, best_found_time
+        if candidate_dist < best_dist:
+            best_dist = candidate_dist
+            best_idx_routes = candidate_routes
+            best_found_time = tracker.elapsed()
+
+    # Phase 2: 2-opt, k-nearest relocate, and k-nearest swap local search.
     if not tracker.expired():
-        current_routes = [list(r) for r in best_idx_routes]
-        current_dist = best_dist
-        for r_i, route in enumerate(current_routes):
-            if tracker.expired():
-                break
-            improved_route, delta = two_opt_route(
-                route=route,
-                dist_matrix=dist_matrix,
-                is_expired=tracker.expired,
-            )
-            if delta < 0:
-                current_routes[r_i] = improved_route
-                current_dist += delta
-                if current_dist < best_dist:
-                    best_dist = current_dist
-                    best_idx_routes = [list(r) for r in current_routes]
-                    best_found_time = tracker.elapsed()
+        improved_routes, improved_dist = improve_routes(
+            routes=best_idx_routes,
+            dist_matrix=dist_matrix,
+            demands=demands_arr,
+            depot_idx=depot_idx,
+            capacity=instance.capacity,
+            k_neighbors=k_neighbors,
+            is_expired=tracker.expired,
+            on_improvement=_on_improvement,
+        )
+        if improved_dist < best_dist:
+            best_dist = improved_dist
+            best_idx_routes = improved_routes
+            best_found_time = tracker.elapsed()
 
     final_routes = [[idx_to_id[idx] for idx in r] for r in best_idx_routes]
     elapsed_time = tracker.elapsed()
